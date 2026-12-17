@@ -1,0 +1,45 @@
+# Agent Setup CI Pipeline
+#
+# Runs deterministic checks on every pull request to master (and on demand).
+
+name: CI
+
+on:
+  pull_request:
+    branches: ['master']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Prefer an idle local org runner (label ss-local), else ubuntu-latest.
+  # See tooling/runner/README.md.
+  choose-runner:
+    uses: Syntax-Syllogism/workflows/.github/workflows/choose-runner.yml@3c1bca650526784ca0c938acd132c75cc89bdeb5 # workflows/v2
+    secrets:
+      RUNNER_CHECK_TOKEN: ${{ secrets.RUNNER_CHECK_TOKEN }}
+
+  ci:
+    name: CI Checks
+    needs: choose-runner
+    runs-on: ${{ fromJSON(needs.choose-runner.outputs.runs-on) }}
+    # GitHub's default is 6 hours; a hung job should fail fast instead.
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm run test

@@ -20,8 +20,6 @@
     "dist/**",
     "build/**",
     "coverage/**",
-    "docs-site/dist/**",
-    "docs-site/.astro/**",
     ".history/**",
     ".loop/**",
   ],

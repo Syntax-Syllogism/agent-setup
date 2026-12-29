@@ -1,7 +1,5 @@
 version: 2
 updates:
-  # Keep this scoped to the project root. docs-site is intentionally excluded:
-  # docs-theme is private and Dependabot has a separate secrets store.
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:

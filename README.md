@@ -13,7 +13,7 @@ usage skill into the project with the pinned
 npm install @syntax-syllogism/agent-setup
 ```
 
-Requires Node.js 22 or later, with npm and `npx` on `PATH`.
+Requires Node.js 22 or later.
 
 ## Usage
 
@@ -27,7 +27,12 @@ import { agentSetupUsage, installAgentSetup } from '@syntax-syllogism/agent-setu
 
 const [area, action, ...rest] = process.argv.slice(2);
 if (area === 'agents' && action === 'install') {
-  await installAgentSetup('my-cli', import.meta.url, 'Use `my-cli check` before committing.', rest);
+  try {
+    await installAgentSetup('my-cli', import.meta.url, 'Use `my-cli check` before committing.', rest);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
 } else {
   console.error(`Usage: ${agentSetupUsage('my-cli')}`);
   process.exit(2);
@@ -47,9 +52,10 @@ my-cli agents install --dir "../operator guide" --agent codex --yes
 | `--agent <id>`    | Vercel Skills agent ID, for deterministic selection     |
 | `--yes`           | Skip installer prompts, for unattended setup            |
 
-The first run needs access to the npm registry or a populated npm cache. The
-installed skill stays in the project after the CLI is uninstalled. Rerun setup
-after a CLI upgrade to refresh both the `AGENTS.md` section and the skill.
+The Skills CLI is a dependency of this package. The installer runs it from this
+package's own `node_modules` and does not run `npx` itself. The installed skill
+stays in the project after the CLI is uninstalled. Rerun setup after a CLI
+upgrade to refresh both the `AGENTS.md` section and the skill.
 
 ### API
 
@@ -57,14 +63,20 @@ after a CLI upgrade to refresh both the `AGENTS.md` section and the skill.
 - `installAgentSetup(command, binUrl, instructions, args)` parses `args`,
   installs `skills/<command>-usage` relative to `binUrl`, then replaces the
   `<!-- <command>:start -->` … `<!-- <command>:end -->` block in `AGENTS.md`
-  with `instructions`. It throws an `Error` with a user-facing message on
-  failure.
+  with `instructions`, or appends the block if none exists. It throws an `Error`
+  with a user-facing message on failure.
 
 ### Behavior
 
 - Line endings, file mode and unrelated sections of `AGENTS.md` are preserved.
+  `instructions` may use LF or CRLF; they are written with the file's line ending.
 - `AGENTS.md` is checked before the installer runs. Invalid UTF-8, a symlink or
   malformed managed comments stop setup with `AGENTS.md` unchanged.
+- `instructions` that contain the command's own start or end marker are rejected
+  before anything is written, so a later install cannot find duplicate markers.
+- The bundled `skills/<command>-usage/SKILL.md` is checked before the installer
+  runs. If it is missing, the error names the expected path; add `skills` to the
+  package's `files` field.
 - An installer failure or cancellation leaves `AGENTS.md` unchanged but can
   leave partial skill copies. A write failure after installation leaves the
   skill installed. Repeat the command after fixing the reported problem.
@@ -76,10 +88,14 @@ after a CLI upgrade to refresh both the `AGENTS.md` section and the skill.
 ```bash
 npm install
 npm test
+npm run check
 ```
 
-The installer pins Vercel Skills 1.11.0. To update the pin, change
-`skillsVersion` in `src/index.mjs`, update the tests and this page, then run the
+`npm run check` runs Prettier and markdownlint-cli2.
+
+The installer pins Vercel Skills 1.11.0 as an exact `skills` dependency in
+`package.json`. To update the pin, change that version and run `npm install` to
+update `package-lock.json`, then update the tests and this page, and run the
 smoke test against the real CLI. Check interactive cancellation by hand too:
 the pinned CLI can exit with status zero when a user cancels.
 

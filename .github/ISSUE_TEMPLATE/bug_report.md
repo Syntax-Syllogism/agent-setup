@@ -20,14 +20,19 @@ Steps to reproduce the behavior:
 **Expected behavior**
 A clear and concise description of what you expected to happen.
 
-**Screenshots**
-If applicable, add screenshots to help explain your problem.
+**Command run**
+The exact command you ran (for example, `my-cli agents install --agent codex --yes`).
+
+**Installer output**
+Paste the full terminal output (stdout and stderr).
 
 **Environment (please complete the following information):**
 
 - OS: [e.g. macOS, Windows, Linux]
-- Node version: [e.g. 20.x]
-- Browser (if applicable): [e.g. chrome, safari]
+- Node version: [e.g. 22.x]
+- `@syntax-syllogism/agent-setup` version: [e.g. 0.2.1]
+- Consuming CLI and version: [e.g. my-cli 1.0.0]
+- Agent ID: [e.g. codex, claude-code]
 
 **Additional context**
 Add any other context about the problem here.

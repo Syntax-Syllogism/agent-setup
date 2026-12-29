@@ -1,33 +1,27 @@
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { stripVTControlCharacters, parseArgs } from 'node:util';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepareInstructions } from './instructions.mjs';
 
-const skillsVersion = '1.11.0';
-const missingNpx = 'npx is required. Install Node.js with npm and make it available on PATH.';
+const require = createRequire(import.meta.url);
 
-async function npxInvocation() {
-  if (process.platform !== 'win32') return ['npx'];
-  // npm ships npx.cmd next to this JS entry point. Invoke it with Node so cmd.exe
-  // never interprets arguments containing spaces or shell metacharacters.
-  const path = Object.entries(process.env).find(([key]) => key.toLowerCase() === 'path')?.[1] ?? '';
-  for (const dir of path.split(delimiter).filter(Boolean)) {
-    const cli = join(dir.replace(/^"|"$/g, ''), 'node_modules', 'npm', 'bin', 'npx-cli.js');
-    if ((await stat(cli).catch(() => null))?.isFile()) return [process.execPath, cli];
-  }
-  const bundled = join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js');
-  if ((await stat(bundled).catch(() => null))?.isFile()) return [process.execPath, bundled];
-  throw new Error(missingNpx);
+function resolveSkillsBin() {
+  const pkgPath = require.resolve('skills/package.json');
+  const pkg = require(pkgPath);
+  const bin = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin?.skills;
+  if (!bin) throw new Error('skills package does not declare a bin entry.');
+  return resolve(dirname(pkgPath), bin);
 }
 
 async function installSkill(args, cwd) {
-  const [command, ...prefix] = await npxInvocation();
+  const binPath = resolveSkillsBin();
   await new Promise((resolve, reject) => {
     // skills 1.11.0 exits zero when an interactive install is cancelled.
     // Forward its prompts and require its successful installation summary.
-    const child = spawn(command, [...prefix, ...args], { cwd, stdio: ['inherit', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [binPath, ...args], { cwd, stdio: ['inherit', 'pipe', 'inherit'] });
     let tail = '';
     let installed = false;
     let cancelled = false;
@@ -39,7 +33,7 @@ async function installSkill(args, cwd) {
       cancelled ||= output.includes('Installation cancelled');
       tail = (tail + chunk).slice(-128);
     });
-    child.once('error', (error) => reject(error.code === 'ENOENT' ? new Error(missingNpx) : error));
+    child.once('error', reject);
     child.once('close', (code, signal) => {
       if (cancelled || signal) reject(new Error(`skills installation cancelled${signal ? ` (${signal})` : ''}.`));
       else if (code !== 0) reject(new Error(`skills exited with status ${code}.`));
@@ -68,7 +62,7 @@ export async function installAgentSetup(command, binUrl, instructions, args) {
 
 Update AGENTS.md and copy the bundled usage skill into the project.
   --dir <project>  Existing project directory (default: current directory)
-  --agent <id>     Agent selected through npx skills
+  --agent <id>     Agent selected through the skills CLI
   --yes            Skip installer prompts`);
     return;
   }
@@ -78,22 +72,15 @@ Update AGENTS.md and copy the bundled usage skill into the project.
   }
   const cwd = resolve(values.dir ?? process.cwd());
   if (!(await stat(cwd).catch(() => null))?.isDirectory()) throw new Error(`Project directory does not exist: ${cwd}`);
-  const path = join(cwd, 'AGENTS.md');
-  const writeInstructions = await prepareInstructions(path, command, instructions);
   const name = `${command}-usage`;
   const source = fileURLToPath(new URL(`../skills/${name}`, binUrl));
-  const skillsArgs = [
-    '--yes',
-    `skills@${skillsVersion}`,
-    'add',
-    source,
-    '--skill',
-    name,
-    '--project',
-    '--copy',
-    '--no-lockfile',
-    '--no-gitignore',
-  ];
+  const skillMd = join(source, 'SKILL.md');
+  if (!(await stat(skillMd).catch(() => null))?.isFile()) {
+    throw new Error(`Bundled skill not found: ${skillMd}. List the skills directory in the package's "files" field.`);
+  }
+  const path = join(cwd, 'AGENTS.md');
+  const writeInstructions = await prepareInstructions(path, command, instructions);
+  const skillsArgs = ['add', source, '--skill', name, '--project', '--copy', '--no-lockfile', '--no-gitignore'];
   if (values.agent) skillsArgs.push('--agent', values.agent);
   if (values.yes) skillsArgs.push('--yes');
   try {

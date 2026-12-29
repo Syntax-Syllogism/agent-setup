@@ -36,8 +36,9 @@ function merge(contents, command, instructions) {
   const eol = body.match(/\r?\n/)?.[0] ?? '\n';
   const start = `<!-- ${command}:start -->`;
   const end = `<!-- ${command}:end -->`;
+  const normalizedInstructions = instructions.replace(/\r\n?/g, '\n');
   const markers = [...body.matchAll(/[^\n]+/g)].filter(([line]) => line.includes(start) || line.includes(end));
-  const block = [start, instructions, end].join('\n').replaceAll('\n', eol);
+  const block = [start, normalizedInstructions, end].join('\n').replaceAll('\n', eol);
 
   if (markers.length === 0) {
     const separator = !body || body.endsWith(eol + eol) ? '' : body.endsWith(eol) ? eol : eol + eol;
@@ -52,6 +53,11 @@ function merge(contents, command, instructions) {
 }
 
 export async function prepareInstructions(path, command, instructions) {
+  const startMarker = `<!-- ${command}:start -->`;
+  const endMarker = `<!-- ${command}:end -->`;
+  if (instructions.includes(startMarker) || instructions.includes(endMarker)) {
+    throw new Error(`instructions for "${command}" must not contain ${startMarker} or ${endMarker}.`);
+  }
   let current = await snapshot(path);
   let updated = merge(current.contents, command, instructions);
   return async function writeInstructions() {
